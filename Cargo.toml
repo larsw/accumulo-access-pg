@@ -27,7 +27,8 @@ pg_test = []
 
 [dependencies]
 #accumulo-access = { path = "../accumulo-access-rs/accumulo-access", features = ["caching"] } # for local dev
-accumulo-access = "0.3"
+# larsw/accumulo-access-rs#30, until 0.4.0 is on crates.io; then `accumulo-access = "0.4"`.
+accumulo-access = { git = "https://github.com/larsw/accumulo-access-rs", rev = "24cc32626e72e6ab1e98f767b8495ae7b0feb8b5" }
 pgrx = "=0.19.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }

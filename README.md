@@ -95,8 +95,20 @@ CREATE EXTENSION accumulo_access_pg;
 | `sec_authz_clear_cache()`                           | `boolean` | Empty the evaluation cache                                  |
 
 `sec_authz_check` returns `false` for a `NULL` or empty expression or token list, and
-raises an error if the expression doesn't parse. Parentheses may nest at most 256 deep, so
-a deeper expression raises an error rather than exhausting the backend's stack.
+raises an error if the expression or the token list doesn't parse. Parentheses may nest at
+most 256 deep, so a deeper expression raises an error rather than exhausting the backend's
+stack.
+
+In the token list, an entry that begins with `"` is a quoted token, written as in the
+expression: `\"` and `\\` are its only escapes, and a comma inside the quotes doesn't end
+it. Any other entry is taken as it is, up to the next comma, and empty entries are skipped.
+
+```sql
+SELECT sec_authz_check('label1&"a,b"', 'label1,"a,b"');  -- true: tokens label1 and a,b
+SELECT sec_authz_check('"a,b"', 'a,b');                  -- false: tokens a and b
+SELECT sec_authz_check('"a b"', 'a b');                  -- true: unquoted entries keep spaces
+SELECT sec_authz_check('label1', '"a,b');                -- ERROR: Error parsing authorizations: ...
+```
 
 ### Example with Row Level Security
 
