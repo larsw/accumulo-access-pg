@@ -4,6 +4,7 @@
 use accumulo_access::{
     expression_to_json_string,
     expression_to_json,
+    ParserError,
 };
 
 use accumulo_access::caching::{
@@ -31,8 +32,14 @@ fn sec_authz_check(expression: Option<&str>, tokens: Option<&str>) -> bool {
     if tokens.is_empty() {
         return false;
     }
+    // An entry of the token list that begins with `"` is a quoted token, as in the expression,
+    // so `label1,"a,b"` holds the tokens `label1` and `a,b`.
     match check_authorization_csv(expression.to_string(), tokens.to_string()) {
         Ok(result) => result,
+        Err(ParserError::InvalidAuthorizations(e)) => {
+            let msg = format!("Error parsing authorizations: {}", e);
+            error!("{}", msg)
+        }
         Err(e) => {
             let msg = format!("Error parsing expression: {}", e);
             error!("{}", msg)
@@ -342,6 +349,43 @@ mod tests {
             Spi::get_one::<bool>(r#"SELECT sec_authz_check(E'"tab\there"', E'tab\there')"#)
                 .expect("SPI failed");
         assert_eq!(Some(true), granted);
+    }
+
+    /// Issue #5: an entry of the token list that begins with `"` is a quoted token, read as in
+    /// the expression, so it can hold a comma. Any other entry is taken as it is.
+    #[pg_test]
+    fn test_quoted_tokens_in_the_token_list() {
+        let check = |expression: &str, tokens: &str| -> bool {
+            Spi::get_one_with_args::<bool>(
+                "SELECT sec_authz_check($1, $2)",
+                &[expression.into(), tokens.into()],
+            )
+            .expect("SPI failed")
+            .expect("sec_authz_check never returns NULL")
+        };
+
+        assert!(check(r#""a b""#, "a b"));
+        assert!(check(r#""a b""#, r#""a b""#));
+        assert!(!check(r#""a,b""#, "a,b"), "unquoted, the comma splits the entry");
+        assert!(check(r#""a,b""#, r#""a,b""#));
+        assert!(check("a&b", "a,b"));
+        assert!(!check("a&b", r#""a,b""#));
+        assert!(check(r#"label1&"a,b"&label2"#, r#"label1,"a,b",label2"#));
+        assert!(check(r#""a\"b"&"c\\d""#, r#""a\"b","c\\d""#));
+        assert!(check(r#""a\"b""#, r#"a"b"#), "only an entry that begins with \" is quoted");
+    }
+
+    #[pg_test(
+        error = "Error parsing authorizations: Unterminated quoted access token starting at position 8"
+    )]
+    fn test_unterminated_quoted_token_in_the_token_list_raises() {
+        Spi::get_one::<bool>(r#"SELECT sec_authz_check('label1', 'label1,"a,b')"#)
+            .expect("SPI failed");
+    }
+
+    #[pg_test(error = "Error parsing authorizations: Unexpected character 'b' at position 4")]
+    fn test_text_after_a_quoted_token_in_the_token_list_raises() {
+        Spi::get_one::<bool>(r#"SELECT sec_authz_check('label1', '"a"b')"#).expect("SPI failed");
     }
 
     /// Guards the version the extension actually got loaded into.

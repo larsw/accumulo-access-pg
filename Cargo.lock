@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "accumulo-access"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8030710706576b24df755f2c4b56e03b565d7e44dc5f181cf357e6fb3786b77c"
+checksum = "8d4e3edd3811856d9d4c1dd4638e32001ffd7ba8ac77fccb4599bb964160e73d"
 dependencies = [
  "cached",
  "serde_json",
@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "accumulo_access_pg"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "accumulo-access",
  "pgrx",

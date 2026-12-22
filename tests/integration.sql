@@ -36,6 +36,51 @@ BEGIN
 END
 $$;
 
+-- An entry of the token list that begins with " is a quoted token, read as in
+-- the expression, so it can hold a comma (issue #5). Any other entry is taken
+-- as it is.
+DO $$
+BEGIN
+    ASSERT sec_authz_check('"a b"', 'a b');
+    ASSERT sec_authz_check('"a b"', '"a b"'), 'a quoted entry is unquoted';
+    ASSERT NOT sec_authz_check('"a,b"', 'a,b'), 'unquoted, the comma splits the entry';
+    ASSERT sec_authz_check('"a,b"', '"a,b"'), 'a quoted entry can hold a comma';
+    ASSERT sec_authz_check('label1&"a,b"&label2', 'label1,"a,b",label2');
+    ASSERT NOT sec_authz_check('a&b', '"a,b"');
+    ASSERT sec_authz_check('"a\"b"&"c\\d"', '"a\"b","c\\d"'),
+        'escapes in a quoted entry';
+    ASSERT sec_authz_check('"a\"b"', 'a"b'),
+        'only an entry that begins with " is quoted';
+END
+$$;
+
+-- A token list that doesn't parse raises an error of its own.
+DO $$
+DECLARE
+    bad text;
+    message text;
+BEGIN
+    FOREACH bad IN ARRAY ARRAY[
+        '"a,b',                   -- unterminated quoted entry
+        'label1,"a',
+        '"a"b',                   -- something other than a comma after the closing quote
+        '""',                     -- empty quoted entry
+        '"a\qb"'                -- invalid escape
+    ] LOOP
+        message := NULL;
+        BEGIN
+            PERFORM sec_authz_check('label1', bad);
+        EXCEPTION
+            WHEN others THEN
+                message := SQLERRM;
+        END;
+        ASSERT message LIKE 'Error parsing authorizations:%',
+            format('%L should have been rejected, got: %s', bad,
+                   coalesce(message, 'no error at all'));
+    END LOOP;
+END
+$$;
+
 -- sec_expr_as_json / sec_expr_as_json_string
 DO $$
 DECLARE
